@@ -49,7 +49,7 @@ class RunManifest(BaseModel):
 def compute_outcome(
     units: list[UnitRecord], *, planned: int
 ) -> Literal["exported", "partial", "failed"]:
-    """Determine exported | partial | failed according to golden-path semantics."""
+    """Determine exported | partial | failed according to API ingestion run semantics."""
     if planned == 0:
         return "exported"
     ok_count = sum(1 for u in units if u.status in ("landed", "skipped_existing", "empty"))

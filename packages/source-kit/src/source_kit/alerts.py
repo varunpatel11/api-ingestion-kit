@@ -1,4 +1,4 @@
-"""Golden-path OTLP span event alerting and sync telemetry wrappers."""
+"""API ingestion OTLP span event alerting and sync telemetry wrappers."""
 
 from __future__ import annotations
 

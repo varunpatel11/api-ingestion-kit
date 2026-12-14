@@ -14,7 +14,7 @@ from source_kit.warehouse.duckdb_local import DuckDbWarehouse
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="source-kit", description="Golden-path API source CLI")
+    parser = argparse.ArgumentParser(prog="source-kit", description="API ingestion source CLI")
     parser.add_argument("--repo", type=Path, default=Path("."))
     sub = parser.add_subparsers(dest="command", required=True)
 

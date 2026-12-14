@@ -27,7 +27,7 @@ class Policies:
 
 
 def default_policies(*, silver_refresh_in_workflow: bool = True) -> Policies:
-    """Build golden-path Temporal retry policies."""
+    """Build API ingestion Temporal retry policies."""
     non_retryable = list(NON_RETRYABLE_ERROR_TYPES)
     return Policies(
         unit_attempt=timedelta(minutes=15),
