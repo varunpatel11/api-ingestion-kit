@@ -1,79 +1,76 @@
-# golden-path-api-kit
+# api-ingestion-kit
 
-**Golden-Path API Ingestion Framework, Declarative REST Connectors & Local E2E Sample Source**
+[![CI](https://github.com/varunpatel11/api-ingestion-kit/actions/workflows/ci.yml/badge.svg)](https://github.com/varunpatel11/api-ingestion-kit/actions/workflows/ci.yml)
 
-A lockstep Python 3.12 `uv` workspace implementing a contract-driven API ingestion platform:
-
-- **`packages/source-kit`** — Reusable ingestion runtime: declarative spec loader & strict template renderer, static/OAuth2 auth handlers, allowlist-guarded HTTP client with token-bucket rate limiting and quota budgets, offset/cursor/next-URL/async-export pagination engines, conditional S3 landing & optimistic ETag watermark store, JSON Schema/YAML dataset contracts, SQLGlot-validated DuckDB Bronze -> Silver warehouse runner, Temporal workflow/activity/schedule primitives, secret redaction, and CLI (`source-kit`).
-- **`packages/api-connectors`** — Declarative REST engine (`DeclarativeRestConnector`) and vendor connector specs (including the deterministic `acme` mock vendor with OpenAPI contract, fixture scrubbing checks, and read-only FastMCP stdio server tools excluding quota-spending streams).
-- **`examples/acme-source-sample`** — End-to-end sample source pipeline covering `stores`, `products`, `orders`, and `daily_sales` across Temporal workflows (`IngestWorkflow`), `moto` S3 landing & Secrets Manager, DuckDB Bronze -> Silver SQL transforms, SQLGlot-checked DQ assertions, and fault-injection tests (`drop_column`, `rate_limit`, `export_fail`, quota exhaustion).
+A Python toolkit for loading data from REST APIs into a Bronze/Silver lakehouse layout. Each source is described in YAML (auth, pagination, rate limits, dataset contracts) instead of hand-written client code, and one shared runtime handles retries, API quotas, idempotent S3 landing and data-quality checks. The whole pipeline runs offline: an end-to-end sample drives a mock vendor API through Temporal, S3 (moto) and DuckDB.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-    YAML["Declarative Connector YAML + OpenAPI"] --> REG["api-connectors\nDeclarativeRestConnector"]
-    CLI["source-kit CLI\nvalidate | plan"] --> CFG["datasets.yaml + contracts/*.yaml"]
-    REG --> HTTP["source-kit HTTP / Auth\nAllowlist + Token Bucket + Quota Budget"]
-    HTTP --> EXP["Pagination & Async Export\nConditional S3 Export Markers"]
-    EXP --> S3["S3 Landing\nraw/ + bronze/*.jsonl + _runs/"]
-    S3 --> WH["DuckDB + SQLGlot\nBronze -> Silver + DQ SQL"]
-    TEMP["Temporal Worker\nIngestWorkflow + Schedules"] --> EXP
+    SPEC["Connector YAML<br/>+ OpenAPI contract"] --> CONN["api-connectors<br/>DeclarativeRestConnector"]
+    CONN --> HTTP["source-kit HTTP client<br/>allowlist, rate limit, quota, retry"]
+    HTTP --> PAGE["Pagination and<br/>async exports"]
+    PAGE --> S3["S3 landing<br/>raw + bronze JSONL + run manifests"]
+    S3 --> WH["DuckDB<br/>Bronze to Silver SQL + DQ checks"]
+    TEMP["Temporal worker<br/>workflow + schedules"] --> PAGE
     TEMP --> WH
-    REG --> MCP["FastMCP Stdio Tools\n(Read-Only Streams)"]
+    CONN --> MCP["MCP stdio server<br/>read-only tools"]
 ```
 
-## Core Engineering Guarantees
+## Key features
 
-- **Strict import boundary**: `source-kit` never imports `api-connectors` (enforced by workspace tests).
-- **Zero secret leakage**: `redact` scrubs bearer tokens, API keys, passwords, and configured secret values from exceptions, run manifests, and logs.
-- **Host & auth safety**: outbound HTTP enforces host allowlists; presigned export downloads strip authorization headers and verify `download_hosts`.
-- **Idempotent async exports & landing**: S3 conditional puts (`IfNoneMatch="*"`) reserve export state markers so retries or expired presigned download URLs never create duplicate vendor exports; `--force` scopes the export marker to the workflow `run_id`.
-- **Optimistic watermarks**: watermark advances in S3 use `IfMatch` ETag compare-and-swap.
-- **Header-strict CSV parsing**: CSV files are parsed strictly by column header name (never position) and reject blank, duplicate, or `_`-prefixed stamp collisions; missing columns map safely to `None` and surface as DQ flags in Silver.
-- **MCP quota protection**: read-only MCP connector tools expose metadata and non-quota streams while blocking quota-spending export endpoints.
+- **Declarative connectors**: a YAML spec defines base URL, auth, limits and streams. Pagination supports offset, page, cursor, link header, next URL, time windows and async exports.
+- **Auth**: API key, bearer, basic and OAuth2 client credentials with proactive token refresh and a single replay on 401.
+- **Guarded HTTP client**: host and method allowlist (read-only by default), token-bucket rate limiting, backoff that honours `Retry-After`, and a per-run quota budget.
+- **Idempotent landing**: append-only S3 writes with SHA-256 manifests. Export markers use conditional puts (`IfNoneMatch="*"`), and watermarks advance with ETag compare-and-swap (`IfMatch`). A rerun for the same date skips data already landed.
+- **Contracts and data quality**: YAML dataset contracts, CSV parsing by header name, Bronze to Silver SQL on DuckDB and SQL assertions for data quality.
+- **Orchestration**: Temporal workflow, activities, schedules and retry policies.
+- **Secret redaction**: tokens, keys and configured secret values are scrubbed from errors, logs and run manifests.
+- **MCP tools**: a read-only MCP server exposes connector metadata and streams that do not spend API quota.
 
-## Workspace Layout
+## Repository layout
 
 ```text
-golden-path-api-kit/
-├── VERSION                         # Lockstep version (0.1.0)
-├── pyproject.toml                  # uv workspace, ruff (E,F,I,UP,B,ANN), mypy, pytest-socket
-├── Makefile
-├── packages/
-│   ├── source-kit/                 # Core ingestion library + `source-kit` CLI
-│   └── api-connectors/             # Declarative REST engine, Acme vendor mock, FastMCP tools
-├── examples/
-│   └── acme-source-sample/         # Config, contracts, Bronze/Silver SQL, DQ SQL, Temporal + E2E tests
-└── tests/                          # Workspace lockstep version & import-boundary tests
+packages/
+  source-kit/          core runtime and `source-kit` CLI (package: source_kit)
+  api-connectors/      declarative REST engine, mock "Acme" vendor, MCP tools
+examples/
+  acme-source-sample/  config, contracts, Bronze/Silver SQL, DQ SQL, Temporal pipeline, E2E test
+tests/                 workspace checks (lockstep versions, import boundary)
 ```
 
 ## Quickstart
 
+Requires Python 3.12 and [uv](https://docs.astral.sh/uv/).
+
 ```bash
-# Install dependencies (Python 3.12+)
 uv sync --all-packages --group dev
 
-# Lint, format check, and strict type checking
-uv run ruff format --check .
-uv run ruff check .
-uv run mypy packages/source-kit/src packages/api-connectors/src
+# Lint, type check and test (same steps as CI)
+make verify
 
-# Validate & plan the sample source
+# Validate the sample source and plan a run
 uv run source-kit --repo examples/acme-source-sample validate
 uv run source-kit --repo examples/acme-source-sample plan 2026-12-01
-
-# Run all unit, workspace, connector, and Temporal+S3+DuckDB E2E tests
-uv run pytest -v
 ```
 
-## Verification Summary
+## Testing
 
-- `ruff format --check .`: 68 files formatted
-- `ruff check .`: all checks passed
-- `mypy packages/source-kit/src packages/api-connectors/src`: 0 issues across 56 source files
-- `pytest -v`: 15/15 tests passing (`tests/test_workspace_consistency.py`, `packages/source-kit/tests/test_core_rules.py`, `packages/api-connectors/tests/test_acme_and_mcp.py`, and `examples/acme-source-sample/tests/test_local_pipeline.py` including offline Temporal time-skipping + `moto` S3/Secrets Manager + DuckDB Bronze/Silver/DQ + fault modes)
+CI runs `ruff`, `mypy` and `pytest` with outbound network sockets disabled. The end-to-end test runs the sample source through a Temporal workflow (time-skipping test server), moto-backed S3 and Secrets Manager, and DuckDB. It checks rerun idempotency and injects faults: a dropped CSV column, repeated 429 rate limits, a failed async export and an exhausted API quota.
+
+## Tech stack
+
+Python 3.12, uv workspace, httpx, Pydantic, boto3 (S3, Secrets Manager), Temporal (temporalio), DuckDB, SQLGlot, OpenTelemetry API, MCP, pytest, moto, ruff, mypy, GitHub Actions.
+
+## Design decisions and trade-offs
+
+- **Config over code, with a hard boundary.** Connectors are YAML plus small Python hooks. The `source-kit` runtime never imports `api-connectors`, and a test enforces it, so the core stays vendor-agnostic.
+- **Idempotency through S3 conditional writes, not a state database.** Export markers and watermarks live next to the data. Retries and reruns cannot create duplicate vendor exports. The cost is a dependency on S3 conditional-write support.
+- **Quota-spending calls are never retried automatically.** The MCP server also hides those streams. A failed export then needs a manual rerun, which is cheaper than a silent second charge from the vendor.
+- **Schema drift is visible, not fatal.** CSVs are read by header name, never by position. A missing column becomes NULL and is flagged in Silver instead of failing the load or shifting values.
+- **Warehouse SQL runs locally.** Bronze and Silver SQL is written in Databricks SQL and transpiled to DuckDB with SQLGlot, so transforms and checks run in CI without a cluster. Transpilation will not catch every dialect difference.
 
 ## License
 
-MIT License — see [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE).

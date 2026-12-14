@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 name = "source-kit"
 version = "0.1.0"
-description = "Golden-path API ingestion framework: specs, auth, rate/quota HTTP, pagination, async exports, S3 SHA-256 landing, DuckDB/SQLGlot DQ, and Temporal primitives."
+description = "API ingestion runtime: specs, auth, rate/quota HTTP, pagination, async exports, S3 SHA-256 landing, DuckDB/SQLGlot DQ, and Temporal primitives."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
