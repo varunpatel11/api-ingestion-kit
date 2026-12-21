@@ -1,0 +1,3 @@
+sale_date,store_id,product_id,currency,units,net_sales
+2026-11-30,ST-01,PR-101,NZD,12,1794.00
+2026-11-30,ST-01,PR-102,NZD,5,445.00

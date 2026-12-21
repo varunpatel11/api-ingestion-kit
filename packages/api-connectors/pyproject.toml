@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "api-connectors"
+version = "0.1.0"
+description = "Declarative YAML-driven REST connectors, entry-point registry, dummy Acme Retail vendor, and read-only MCP tool server."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Varun Patel", email = "86823018+varunpatel11@users.noreply.github.com" }]
+dependencies = [
+  "source-kit==0.1.0",
+  "pyyaml>=6.0,<7.0",
+  "httpx>=0.27,<1.0",
+]
+
+[project.optional-dependencies]
+mcp = ["mcp>=1.2,<2.0"]
+
+[project.entry-points."api_connectors.connectors"]
+acme = "api_connectors.vendors.acme:CONNECTOR"
+
+[project.scripts]
+api-connectors-mcp = "api_connectors.mcp_server:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/api_connectors"]

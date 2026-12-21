@@ -1,0 +1,14 @@
+dataset: orders
+description: "Acme Retail orders stream."
+target:
+  catalog: acme_sample
+  bronze_table: acme_sample.bronze.orders_raw
+  silver_table: acme_sample.silver.orders
+load:
+  mode: append_incremental
+  grain: [order_id]
+columns:
+  - { name: order_id, type: STRING, nullable: false }
+  - { name: store_id, type: STRING, nullable: false }
+  - { name: updated_at, type: TIMESTAMP, nullable: false }
+  - { name: status, type: STRING, nullable: false }

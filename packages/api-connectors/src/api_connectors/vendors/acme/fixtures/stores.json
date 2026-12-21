@@ -1,0 +1,7 @@
+{
+  "data": [
+    {"store_id": "ST-01", "name": "Auckland Central", "region": "north", "currency": "NZD"},
+    {"store_id": "ST-02", "name": "Sydney Harbour", "region": "south", "currency": "AUD"}
+  ],
+  "total": 2
+}

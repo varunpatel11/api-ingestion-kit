@@ -1,0 +1,14 @@
+dataset: stores
+description: "Acme Retail stores snapshot."
+target:
+  catalog: acme_sample
+  bronze_table: acme_sample.bronze.stores_raw
+  silver_table: acme_sample.silver.stores
+load:
+  mode: append_snapshot
+  grain: [store_id]
+columns:
+  - { name: store_id, type: STRING, nullable: false }
+  - { name: name, type: STRING, nullable: false }
+  - { name: region, type: STRING, nullable: false }
+  - { name: currency, type: STRING, nullable: false }

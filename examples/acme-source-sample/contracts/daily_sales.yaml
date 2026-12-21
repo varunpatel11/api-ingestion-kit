@@ -1,0 +1,16 @@
+dataset: daily_sales
+description: "Acme Retail daily store-product sales export."
+target:
+  catalog: acme_sample
+  bronze_table: acme_sample.bronze.daily_sales_raw
+  silver_table: acme_sample.silver.daily_sales
+load:
+  mode: append_incremental
+  grain: [sale_date, store_id, product_id]
+columns:
+  - { name: sale_date, type: DATE, nullable: false }
+  - { name: store_id, type: STRING, nullable: false }
+  - { name: product_id, type: STRING, nullable: false }
+  - { name: currency, type: STRING, nullable: true }
+  - { name: units, type: BIGINT, nullable: false }
+  - { name: net_sales, type: "DECIMAL(18,2)", nullable: false }

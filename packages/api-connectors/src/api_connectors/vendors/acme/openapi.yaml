@@ -1,0 +1,63 @@
+openapi: 3.0.3
+info:
+  title: Acme Retail API (Dummy)
+  version: "1.0.0"
+paths:
+  /v1/stores:
+    get:
+      summary: List stores
+  /v1/products:
+    get:
+      summary: List products
+  /v1/orders:
+    get:
+      summary: List orders in window
+  /v1/exports:
+    post:
+      summary: Create async CSV export (spends quota)
+components:
+  schemas:
+    Store:
+      type: object
+      required: [store_id, name, region, currency]
+      properties:
+        store_id: { type: string }
+        name: { type: string }
+        region: { type: string }
+        currency: { type: string }
+    Product:
+      type: object
+      required: [product_id, sku, title]
+      properties:
+        product_id: { type: string }
+        sku: { type: string }
+        title: { type: string }
+        category: { type: string }
+    Order:
+      type: object
+      required: [order_id, store_id, updated_at, status, lines]
+      properties:
+        order_id: { type: string }
+        store_id: { type: string }
+        updated_at: { type: string }
+        status: { type: string }
+        lines:
+          type: array
+          items:
+            type: object
+            required: [line_number, product_id, qty, unit_price]
+            properties:
+              line_number: { type: integer }
+              product_id: { type: string }
+              qty: { type: integer }
+              unit_price: { type: number }
+    DailySaleRow:
+      type: object
+      required: [sale_date, store_id, product_id, units, net_sales]
+      properties:
+        sale_date: { type: string }
+        store_id: { type: string }
+        product_id: { type: string }
+        units: { type: string }
+        net_sales: { type: string }
+        currency: { type: [string, "null"] }

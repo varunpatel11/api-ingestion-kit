@@ -1,0 +1,14 @@
+dataset: products
+description: "Acme Retail product catalog."
+target:
+  catalog: acme_sample
+  bronze_table: acme_sample.bronze.products_raw
+  silver_table: acme_sample.silver.products
+load:
+  mode: append_snapshot
+  grain: [product_id]
+columns:
+  - { name: product_id, type: STRING, nullable: false }
+  - { name: sku, type: STRING, nullable: false }
+  - { name: title, type: STRING, nullable: false }
+  - { name: category, type: STRING, nullable: true }

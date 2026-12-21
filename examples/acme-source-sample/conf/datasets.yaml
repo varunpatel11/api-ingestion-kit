@@ -1,0 +1,92 @@
+catalog: acme_sample
+
+source:
+  name: acme-source-sample
+  system: "Acme Retail API (dummy, RFC 2606 host api.acme.example)"
+  connector: acme
+  secret:
+    name: acme-source-sample/acme
+    region: ap-southeast-2
+  aws_region: ap-southeast-2
+
+landing:
+  bucket: s3://acme-source-sample-landing
+  external_location: acme-sample-landing
+
+landing_layout:
+  format: jsonl
+  common_stamps: [_run_id, _run_date, _extracted_at, _batch_id, _window_start, _window_end]
+
+temporal:
+  namespace: null
+  task_queue: acme-source-sample
+  silver_refresh: workflow
+  max_parallel_units: 1
+  schedules:
+    - id: acme-source-sample-daily
+      cron: "0 5 * * *"
+      tz: UTC
+      datasets: [stores, products, orders, daily_sales]
+      enabled: false
+
+defaults:
+  keep_raw: true
+  max_calls_per_run: 500
+
+datasets:
+  - dataset: stores
+    contract: contracts/stores.yaml
+    enabled: true
+    bronze_table: acme_sample.bronze.stores_raw
+    silver_table: acme_sample.silver.stores
+    landing_prefix: bronze/stores/
+    grain: [store_id]
+    extract:
+      stream: stores
+      window:
+        granularity: snapshot
+
+  - dataset: products
+    contract: contracts/products.yaml
+    enabled: true
+    bronze_table: acme_sample.bronze.products_raw
+    silver_table: acme_sample.silver.products
+    landing_prefix: bronze/products/
+    grain: [product_id]
+    extract:
+      stream: products
+      window:
+        granularity: snapshot
+
+  - dataset: orders
+    contract: contracts/orders.yaml
+    enabled: true
+    bronze_table: acme_sample.bronze.orders_raw
+    silver_table: acme_sample.silver.orders
+    landing_prefix: bronze/orders/
+    grain: [order_id]
+    extract:
+      stream: orders
+      window:
+        granularity: day
+        lag_days: 0
+        lookback_days: 2
+        earliest: "2025-01-01"
+
+  - dataset: daily_sales
+    contract: contracts/daily_sales.yaml
+    enabled: true
+    bronze_table: acme_sample.bronze.daily_sales_raw
+    silver_table: acme_sample.silver.daily_sales
+    landing_prefix: bronze/daily_sales/
+    grain: [sale_date, store_id, product_id]
+    extract:
+      stream: daily_sales
+      window:
+        granularity: day
+        lag_days: 1
+        max_window_days: 31
+        earliest: "2025-01-01"
+      fan_out:
+        store_region: [north, south]
+      max_calls_per_run: 10

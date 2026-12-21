@@ -1,0 +1,47 @@
+[tool.uv.workspace]
+members = ["packages/*"]
+
+[tool.uv.sources]
+source-kit = { workspace = true }
+api-connectors = { workspace = true }
+
+[dependency-groups]
+dev = [
+  "source-kit[worker,local,testing]",
+  "api-connectors[mcp]",
+  "pytest>=8.2,<9.0",
+  "pytest-asyncio>=0.24,<2.0",
+  "pytest-socket>=0.7,<1.0",
+  "ruff>=0.6,<1.0",
+  "mypy>=1.11,<2.0",
+  "jsonschema>=4.22,<5.0",
+  "types-PyYAML>=6.0,<7.0",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "ANN"]
+ignore = ["ANN401"]
+
+[tool.ruff.lint.per-file-ignores]
+"**/tests/*" = ["ANN"]
+"examples/**/tests/*" = ["ANN"]
+
+[tool.mypy]
+python_version = "3.12"
+warn_return_any = true
+warn_unused_configs = true
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+testpaths = [
+  "tests",
+  "packages/source-kit/tests",
+  "packages/api-connectors/tests",
+  "examples/acme-source-sample/tests",
+]
+asyncio_mode = "auto"
+addopts = "--disable-socket --allow-unix-socket --allow-hosts=127.0.0.1,localhost"

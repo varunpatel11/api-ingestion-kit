@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-typecheck-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v4
+        with:
+          python-version: "3.12"
+
+      - name: Install workspace dependencies
+        run: uv sync --all-packages --group dev
+
+      - name: Lint and format check
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Static type check
+        run: uv run mypy packages/source-kit/src packages/api-connectors/src
+
+      - name: Run unit, contract, and E2E tests (no network sockets)
+        run: uv run pytest -v
