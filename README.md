@@ -74,3 +74,7 @@ Python 3.12, uv workspace, httpx, Pydantic, boto3 (S3, Secrets Manager), Tempora
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+## Built with AI assistance
+
+Designed and directed by Varun Patel; AI tools (Claude) assisted with drafting code, tests and documentation under review.
