@@ -18,6 +18,7 @@ from source_kit.errors import (
     PaginationError,
     QuotaExhaustedError,
     SourceContractError,
+    StateConflictError,
     error_detail,
 )
 from source_kit.http.client import HttpClient
@@ -213,12 +214,29 @@ def test_s3_lander_no_delete_and_watermark_cas() -> None:
     assert lander.exists("bronze/test.jsonl") is True
 
     store = S3StateStore(bucket="test-landing", s3_client=s3)
+    marker_etag = store.put_marker_if_absent("_state/exports/m1.json", {"status": "creating"})
+    with pytest.raises(StateConflictError, match="already exists"):
+        store.put_marker_if_absent("_state/exports/m1.json", {"status": "creating"})
+    with pytest.raises(ConfigError, match="expected_etag"):
+        store.write_json("_state/exports/m1.json", {"status": "created"})
+    with pytest.raises(StateConflictError, match="conflict"):
+        store.write_json("_state/exports/m1.json", {"status": "created"}, expected_etag='"stale"')
+    store.write_json(
+        "_state/exports/m1.json",
+        {"status": "created", "export_id": "exp-1"},
+        expected_etag=marker_etag,
+    )
+
     wm = WatermarkStore(store, dataset="orders")
     val, etag = wm.get(default="2026-01-01T00:00:00Z")
     assert val == "2026-01-01T00:00:00Z"
     wm.advance("2026-02-01T00:00:00Z", expected_etag=etag)
-    val2, _ = wm.get(default="2026-01-01T00:00:00Z")
+    val2, etag2 = wm.get(default="2026-01-01T00:00:00Z")
     assert val2 == "2026-02-01T00:00:00Z"
+    with pytest.raises(StateConflictError, match="conflict"):
+        wm.advance("2026-03-01T00:00:00Z", expected_etag=etag)
+    with pytest.raises(StateConflictError, match="regressing"):
+        wm.advance("2026-01-15T00:00:00Z", expected_etag=etag2)
 
 
 def test_csv_by_header_guards_and_windows() -> None:

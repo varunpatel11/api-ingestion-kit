@@ -76,6 +76,10 @@ class LandingAccessDenied(DeterministicError):
     """S3 403 landing permission failure (stops run)."""
 
 
+class StateConflictError(DeterministicError):
+    """S3 412 conditional-write conflict or non-monotonic watermark update."""
+
+
 class NamespaceMissingError(DeterministicError):
     """Temporal namespace does not exist."""
 
@@ -96,6 +100,7 @@ NON_RETRYABLE_ERROR_TYPES: tuple[str, ...] = (
     "PaginationError",
     "ExportFailedError",
     "LandingAccessDenied",
+    "StateConflictError",
     "NamespaceMissingError",
     "RunIncomplete",
 )

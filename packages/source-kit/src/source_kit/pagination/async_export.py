@@ -81,7 +81,7 @@ def run_async_export(
 
     if not export_id:
         # Step 1: Claim idempotency slot before spending quota / creating export
-        state_store.put_marker_if_absent(marker_key, {"status": "creating"})
+        marker_etag = state_store.put_marker_if_absent(marker_key, {"status": "creating"})
         c_req = export_spec.create
         c_path = render_template(c_req.path, render_ctx)
         c_params = render_mapping(c_req.params, render_ctx)
@@ -98,7 +98,11 @@ def run_async_export(
         if not export_id_val:
             raise ExportFailedError("Async export creation did not return export_id")
         export_id = str(export_id_val)
-        state_store.write_json(marker_key, {"status": "created", "export_id": export_id})
+        state_store.write_json(
+            marker_key,
+            {"status": "created", "export_id": export_id},
+            expected_etag=marker_etag,
+        )
 
     poll_ctx = {**render_ctx, "export_id": export_id}
     p_req = export_spec.poll

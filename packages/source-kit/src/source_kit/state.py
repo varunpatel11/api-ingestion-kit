@@ -3,11 +3,25 @@
 from __future__ import annotations
 
 import json
+from datetime import date, datetime
 from typing import Any
 
 from botocore.exceptions import ClientError
 
-from source_kit.errors import LandingAccessDenied
+from source_kit.errors import ConfigError, LandingAccessDenied, StateConflictError
+
+
+def _parse_watermark(value: str) -> tuple[int, Any]:
+    """Return a comparable key so ISO timestamps/dates compare chronologically."""
+    try:
+        dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        return (0, dt)
+    except ValueError:
+        pass
+    try:
+        return (1, date.fromisoformat(value))
+    except ValueError:
+        return (2, value)
 
 
 class S3StateStore:
@@ -42,32 +56,54 @@ class S3StateStore:
             raise
         return dict(json.loads(resp["Body"].read().decode("utf-8"))), resp.get("ETag")
 
-    def put_marker_if_absent(self, key: str, payload: dict[str, Any]) -> None:
+    def put_marker_if_absent(self, key: str, payload: dict[str, Any]) -> str | None:
         body = json.dumps(payload, sort_keys=True).encode("utf-8")
         try:
-            self.s3.put_object(
+            resp = self.s3.put_object(
                 Bucket=self.bucket,
                 Key=key,
                 Body=body,
                 ContentType="application/json",
                 IfNoneMatch="*",
             )
+            return resp.get("ETag") if isinstance(resp, dict) else None
         except ClientError as exc:
             code = exc.response.get("Error", {}).get("Code", "")
             if code in ("PreconditionFailed", "ConditionalRequestConflict", "412"):
-                raise LandingAccessDenied(f"State marker '{key}' already exists") from None
+                raise StateConflictError(f"State marker '{key}' already exists") from None
             if code in ("AccessDenied", "403"):
                 raise LandingAccessDenied(f"Access denied writing state marker '{key}'") from None
             raise
 
-    def write_json(self, key: str, payload: dict[str, Any]) -> None:
+    def write_json(
+        self,
+        key: str,
+        payload: dict[str, Any],
+        *,
+        expected_etag: str | None = None,
+    ) -> str | None:
+        """Conditionally replace an existing JSON marker using `IfMatch=expected_etag`."""
+        if not expected_etag:
+            raise ConfigError(
+                f"Refusing unguarded overwrite of state key '{key}'; pass expected_etag"
+            )
         body = json.dumps(payload, sort_keys=True).encode("utf-8")
-        self.s3.put_object(
-            Bucket=self.bucket,
-            Key=key,
-            Body=body,
-            ContentType="application/json",
-        )
+        try:
+            resp = self.s3.put_object(
+                Bucket=self.bucket,
+                Key=key,
+                Body=body,
+                ContentType="application/json",
+                IfMatch=expected_etag,
+            )
+            return resp.get("ETag") if isinstance(resp, dict) else None
+        except ClientError as exc:
+            code = exc.response.get("Error", {}).get("Code", "")
+            if code in ("PreconditionFailed", "ConditionalRequestConflict", "412"):
+                raise StateConflictError(f"Concurrent state write conflict on '{key}'") from None
+            if code in ("AccessDenied", "403"):
+                raise LandingAccessDenied(f"Access denied writing state marker '{key}'") from None
+            raise
 
 
 class WatermarkStore:
@@ -84,6 +120,19 @@ class WatermarkStore:
         return str(data.get("watermark", default)), etag
 
     def advance(self, new_watermark: str, *, expected_etag: str | None) -> None:
+        if expected_etag is not None:
+            current_data, current_etag = self.store.read_with_etag(self.key)
+            if current_etag != expected_etag:
+                raise StateConflictError(f"Concurrent watermark advance conflict on '{self.key}'")
+            if current_data is not None and "watermark" in current_data:
+                current_wm = str(current_data["watermark"])
+                new_key = _parse_watermark(new_watermark)
+                cur_key = _parse_watermark(current_wm)
+                if new_key[0] == cur_key[0] and new_key[1] < cur_key[1]:
+                    raise StateConflictError(
+                        f"Refusing regressing watermark on '{self.key}': "
+                        f"{new_watermark!r} < {current_wm!r}"
+                    )
         payload = json.dumps({"watermark": new_watermark}, sort_keys=True).encode("utf-8")
         kwargs: dict[str, Any] = {
             "Bucket": self.store.bucket,
@@ -100,7 +149,9 @@ class WatermarkStore:
         except ClientError as exc:
             code = exc.response.get("Error", {}).get("Code", "")
             if code in ("PreconditionFailed", "ConditionalRequestConflict", "412"):
-                raise LandingAccessDenied(
+                raise StateConflictError(
                     f"Concurrent watermark advance conflict on '{self.key}'"
                 ) from None
+            if code in ("AccessDenied", "403"):
+                raise LandingAccessDenied(f"Access denied writing watermark '{self.key}'") from None
             raise
