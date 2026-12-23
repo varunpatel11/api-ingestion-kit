@@ -23,7 +23,7 @@ flowchart LR
 - **Declarative connectors**: a YAML spec defines base URL, auth, limits and streams. Pagination supports offset, page, cursor, link header, next URL, time windows and async exports.
 - **Auth**: API key, bearer, basic and OAuth2 client credentials with proactive token refresh and a single replay on 401.
 - **Guarded HTTP client**: host and method allowlist (read-only by default), token-bucket rate limiting, backoff that honours `Retry-After`, and a per-run quota budget.
-- **Idempotent landing**: append-only S3 writes with SHA-256 manifests. Export markers use conditional puts (`IfNoneMatch="*"`), and watermarks advance with ETag compare-and-swap (`IfMatch`). A rerun for the same date skips data already landed.
+- **Idempotent landing**: append-only S3 writes with SHA-256 manifests (`if_absent=True` supports atomic `IfNoneMatch="*"` puts). Export markers use conditional puts (`IfNoneMatch="*"`), and watermarks advance with ETag compare-and-swap (`IfMatch`) while rejecting format/timezone changes and regressions. A rerun for the same date skips data already landed.
 - **Contracts and data quality**: YAML dataset contracts, CSV parsing by header name, Bronze to Silver SQL on DuckDB and SQL assertions for data quality.
 - **Orchestration**: Temporal workflow, activities, schedules and retry policies.
 - **Secret redaction**: tokens, keys and configured secret values are scrubbed from errors, logs and run manifests.

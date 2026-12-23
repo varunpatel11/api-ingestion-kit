@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from botocore.exceptions import ClientError
 
-from source_kit.errors import LandingAccessDenied
+from source_kit.errors import LandingAccessDenied, StateConflictError
 from source_kit.landing.manifest import FileRecord
 
 
@@ -39,19 +39,26 @@ class S3Lander:
         *,
         layer: Literal["raw", "bronze"],
         content_type: str = "application/json",
+        if_absent: bool = False,
     ) -> FileRecord:
         digest = hashlib.sha256(data).hexdigest()
+        kwargs: dict[str, Any] = {
+            "Bucket": self.bucket,
+            "Key": key,
+            "Body": data,
+            "ContentType": content_type,
+            "Metadata": {"sha256": digest},
+        }
+        if if_absent:
+            kwargs["IfNoneMatch"] = "*"
         try:
-            self.s3.put_object(
-                Bucket=self.bucket,
-                Key=key,
-                Body=data,
-                ContentType=content_type,
-                Metadata={"sha256": digest},
-            )
+            self.s3.put_object(**kwargs)
         except ClientError as exc:
             code = str(exc.response.get("Error", {}).get("Code", ""))
-            if code in ("403", "AccessDenied"):
+            status = exc.response.get("ResponseMetadata", {}).get("HTTPStatusCode")
+            if code in ("PreconditionFailed", "ConditionalRequestConflict", "412") or status == 412:
+                raise StateConflictError(f"Landing key '{key}' already exists") from None
+            if code in ("403", "AccessDenied") or status == 403:
                 raise LandingAccessDenied(f"AccessDenied writing landing key '{key}'") from None
             raise
         return FileRecord(key=key, layer=layer, bytes=len(data), sha256=digest)

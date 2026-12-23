@@ -209,9 +209,11 @@ def test_s3_lander_no_delete_and_watermark_cas() -> None:
     )
     lander = S3Lander(bucket="test-landing", s3_client=s3)
     assert lander.exists("missing/key.jsonl") is False
-    rec = lander.put_bytes("bronze/test.jsonl", b'{"a":1}\n', layer="bronze")
+    rec = lander.put_bytes("bronze/test.jsonl", b'{"a":1}\n', layer="bronze", if_absent=True)
     assert rec.bytes == 8
     assert lander.exists("bronze/test.jsonl") is True
+    with pytest.raises(StateConflictError, match="already exists"):
+        lander.put_bytes("bronze/test.jsonl", b'{"a":2}\n', layer="bronze", if_absent=True)
 
     store = S3StateStore(bucket="test-landing", s3_client=s3)
     marker_etag = store.put_marker_if_absent("_state/exports/m1.json", {"status": "creating"})
@@ -237,6 +239,12 @@ def test_s3_lander_no_delete_and_watermark_cas() -> None:
         wm.advance("2026-03-01T00:00:00Z", expected_etag=etag)
     with pytest.raises(StateConflictError, match="regressing"):
         wm.advance("2026-01-15T00:00:00Z", expected_etag=etag2)
+    with pytest.raises(StateConflictError, match="incompatible watermark format"):
+        wm.advance("2025-01-01", expected_etag=etag2)
+    with pytest.raises(StateConflictError, match="incompatible watermark format"):
+        wm.advance("not-a-timestamp", expected_etag=etag2)
+    with pytest.raises(StateConflictError, match="incompatible watermark timezone"):
+        wm.advance("2026-03-01T00:00:00", expected_etag=etag2)
 
 
 def test_csv_by_header_guards_and_windows() -> None:

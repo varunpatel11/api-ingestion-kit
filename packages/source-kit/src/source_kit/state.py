@@ -12,16 +12,17 @@ from source_kit.errors import ConfigError, LandingAccessDenied, StateConflictErr
 
 
 def _parse_watermark(value: str) -> tuple[int, Any]:
-    """Return a comparable key so ISO timestamps/dates compare chronologically."""
+    """Return a comparable key so ISO dates/timestamps compare chronologically."""
+    try:
+        return (1, date.fromisoformat(value))
+    except ValueError:
+        pass
     try:
         dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
         return (0, dt)
     except ValueError:
         pass
-    try:
-        return (1, date.fromisoformat(value))
-    except ValueError:
-        return (2, value)
+    return (2, value)
 
 
 class S3StateStore:
@@ -128,7 +129,17 @@ class WatermarkStore:
                 current_wm = str(current_data["watermark"])
                 new_key = _parse_watermark(new_watermark)
                 cur_key = _parse_watermark(current_wm)
-                if new_key[0] == cur_key[0] and new_key[1] < cur_key[1]:
+                if new_key[0] != cur_key[0]:
+                    raise StateConflictError(
+                        f"Refusing incompatible watermark format change on '{self.key}': "
+                        f"{current_wm!r} -> {new_watermark!r}"
+                    )
+                if new_key[0] == 0 and (new_key[1].tzinfo is None) != (cur_key[1].tzinfo is None):
+                    raise StateConflictError(
+                        f"Refusing incompatible watermark timezone change on '{self.key}': "
+                        f"{current_wm!r} -> {new_watermark!r}"
+                    )
+                if new_key[1] < cur_key[1]:
                     raise StateConflictError(
                         f"Refusing regressing watermark on '{self.key}': "
                         f"{new_watermark!r} < {current_wm!r}"

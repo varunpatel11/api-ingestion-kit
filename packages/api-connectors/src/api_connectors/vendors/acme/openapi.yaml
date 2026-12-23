@@ -6,15 +6,77 @@ paths:
   /v1/stores:
     get:
       summary: List stores
+      responses:
+        "200":
+          description: Paginated store list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, total]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Store" }
+                  total: { type: integer }
   /v1/products:
     get:
       summary: List products
+      responses:
+        "200":
+          description: Product page (Link header pagination)
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: "#/components/schemas/Product" }
   /v1/orders:
     get:
       summary: List orders in window
+      responses:
+        "200":
+          description: Cursor-paginated order list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, next_cursor, has_more]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Order" }
+                  next_cursor: { type: [string, "null"] }
+                  has_more: { type: boolean }
   /v1/exports:
     post:
       summary: Create async CSV export (spends quota)
+      responses:
+        "202":
+          description: Export job accepted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [export_id]
+                properties:
+                  export_id: { type: string }
+  /v1/exports/{export_id}:
+    get:
+      summary: Poll async CSV export status
+      responses:
+        "200":
+          description: Export job status
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [export_id, status]
+                properties:
+                  export_id: { type: string }
+                  status: { type: string, enum: [running, completed, failed] }
+                  download_url: { type: string }
+        "404":
+          description: Export job not found
 components:
   schemas:
     Store:
